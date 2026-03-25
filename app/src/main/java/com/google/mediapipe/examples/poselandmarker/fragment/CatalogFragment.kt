@@ -19,8 +19,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.mediapipe.examples.poselandmarker.R
@@ -43,16 +45,26 @@ class CatalogFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        binding.btnBackHome.setOnClickListener {
+            findNavController().navigateUp()
+        }
+
         val moves = listOf(
-            Move("Piernas levantadas"),
-            Move("Pie derecho levantado"),
-            Move("Pie izquierdo levantado"),
-            Move("Pies cruzados"),
-            Move("Rodillas flexionadas")
+            Move("Piernas levantadas", "both_legs"),
+            Move("Pie derecho levantado", "right_leg"),
+            Move("Pie izquierdo levantado", "left_leg"),
+            Move("Pies cruzados", "crossed_feet"),
+            Move("Rodillas flexionadas", "knees_flexed"),
+            Move("Tocar hombro", "touch_shoulder")
         )
 
         binding.rvCatalog.layoutManager = GridLayoutManager(requireContext(), 2)
-        binding.rvCatalog.adapter = CatalogAdapter(moves)
+        binding.rvCatalog.adapter = CatalogAdapter(moves) { moveType ->
+            val bundle = Bundle().apply {
+                putString("move_type", moveType)
+            }
+            findNavController().navigate(R.id.action_catalog_to_permissions, bundle)
+        }
     }
 
     override fun onDestroyView() {
@@ -60,13 +72,16 @@ class CatalogFragment : Fragment() {
         _binding = null
     }
 
-    data class Move(val name: String)
+    data class Move(val name: String, val type: String)
 
-    class CatalogAdapter(private val moves: List<Move>) :
-        RecyclerView.Adapter<CatalogAdapter.ViewHolder>() {
+    class CatalogAdapter(
+        private val moves: List<Move>,
+        private val onItemClick: (String) -> Unit
+    ) : RecyclerView.Adapter<CatalogAdapter.ViewHolder>() {
 
         class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val tvName: TextView = view.findViewById(R.id.tv_move_name)
+            val btnTry: Button = view.findViewById(R.id.btn_try_move)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -76,7 +91,11 @@ class CatalogFragment : Fragment() {
         }
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.tvName.text = moves[position].name
+            val move = moves[position]
+            holder.tvName.text = move.name
+            holder.btnTry.setOnClickListener {
+                onItemClick(move.type)
+            }
         }
 
         override fun getItemCount() = moves.size

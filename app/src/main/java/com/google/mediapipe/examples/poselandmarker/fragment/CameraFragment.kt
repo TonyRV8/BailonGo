@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.Navigation
+import androidx.navigation.fragment.findNavController
 import com.google.mediapipe.examples.poselandmarker.PoseLandmarkerHelper
 import com.google.mediapipe.examples.poselandmarker.MainViewModel
 import com.google.mediapipe.examples.poselandmarker.R
@@ -44,6 +45,8 @@ import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
 
@@ -63,6 +66,8 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
     private var camera: Camera? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraFacing = CameraSelector.LENS_FACING_FRONT
+
+    private var moveType: String = "all"
 
     /** Blocking ML operations are performed using this executor */
     private lateinit var backgroundExecutor: ExecutorService
@@ -127,6 +132,8 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        moveType = arguments?.getString("move_type") ?: "all"
+
         // Initialize our background executor
         backgroundExecutor = Executors.newSingleThreadExecutor()
 
@@ -147,6 +154,10 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
                 currentDelegate = viewModel.currentDelegate,
                 poseLandmarkerHelperListener = this
             )
+        }
+
+        fragmentCameraBinding.btnBack.setOnClickListener {
+            findNavController().navigateUp()
         }
 
         // Attach listeners to UI control widgets
@@ -394,7 +405,6 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
                     RunningMode.LIVE_STREAM
                 )
 
-                // Detect leg lifts
                 if (poseLandmarkerResult.landmarks().isNotEmpty()) {
                     val landmarks = poseLandmarkerResult.landmarks()[0]
                     if (landmarks.size > 32) {
@@ -404,19 +414,69 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
                         val rightKnee = landmarks[26]
                         val leftHip = landmarks[23]
                         val rightHip = landmarks[24]
+                        val leftShoulder = landmarks[11]
+                        val rightShoulder = landmarks[12]
+                        val leftIndex = landmarks[19]
+                        val rightIndex = landmarks[20]
+                        
+                        // Hand landmarks for fist detection
+                        val leftWrist = landmarks[15]
+                        val leftPinky = landmarks[17]
+                        val rightWrist = landmarks[16]
+                        val rightPinky = landmarks[18]
 
-                        // Simple heuristic: one ankle is higher than the other,
-                        // or the knee is above the hip.
-                        val threshold = 0.08f // ~8% of the image height
+                        val threshold = 0.08f
 
-                        val isLeftLifted = (leftAnkle.y() < rightAnkle.y() - threshold) || (leftKnee.y() < leftHip.y())
-                        val isRightLifted = (rightAnkle.y() < leftAnkle.y() - threshold) || (rightKnee.y() < rightHip.y())
+                        val isLeftLegLifted = (leftAnkle.y() < rightAnkle.y() - threshold) || (leftKnee.y() < leftHip.y() - threshold/2)
+                        val isRightLegLifted = (rightAnkle.y() < leftAnkle.y() - threshold) || (rightKnee.y() < rightHip.y() - threshold/2)
 
-                        val statusText = when {
-                            isLeftLifted && isRightLifted -> "¡Ambas piernas levantadas!"
-                            isLeftLifted -> "Pierna IZQUIERDA levantada"
-                            isRightLifted -> "Pierna DERECHA levantada"
-                            else -> ""
+                        // New detection: Crossed feet
+                        val areFeetCrossed = abs(leftAnkle.x() - rightAnkle.x()) < 0.05f
+
+                        // New detection: Knees flexed (squat-like)
+                        val isLeftKneeFlexed = leftKnee.y() > leftHip.y() + 0.1f && leftAnkle.y() > leftKnee.y() + 0.05f
+                        val isRightKneeFlexed = rightKnee.y() > rightHip.y() + 0.1f && rightAnkle.y() > rightKnee.y() + 0.05f
+                        val areKneesFlexed = isLeftKneeFlexed && isRightKneeFlexed
+
+                        // New detection: Closed fist (Heuristic: fingers close to wrist)
+                        val isLeftFistClosed = abs(leftIndex.y() - leftWrist.y()) < 0.05f && abs(leftPinky.y() - leftWrist.y()) < 0.05f
+                        val isRightFistClosed = abs(rightIndex.y() - rightWrist.y()) < 0.05f && abs(rightPinky.y() - rightWrist.y()) < 0.05f
+                        val isAnyFistClosed = isLeftFistClosed || isRightFistClosed
+                        
+                        // New detection: Touch shoulder (distance between hand and shoulders)
+                        val distLHandLShoulder = sqrt(Math.pow((leftIndex.x() - leftShoulder.x()).toDouble(), 2.0) + Math.pow((leftIndex.y() - leftShoulder.y()).toDouble(), 2.0))
+                        val distLHandRShoulder = sqrt(Math.pow((leftIndex.x() - rightShoulder.x()).toDouble(), 2.0) + Math.pow((leftIndex.y() - rightShoulder.y()).toDouble(), 2.0))
+                        val distRHandLShoulder = sqrt(Math.pow((rightIndex.x() - leftShoulder.x()).toDouble(), 2.0) + Math.pow((rightIndex.y() - leftShoulder.y()).toDouble(), 2.0))
+                        val distRHandRShoulder = sqrt(Math.pow((rightIndex.x() - rightShoulder.x()).toDouble(), 2.0) + Math.pow((rightIndex.y() - rightShoulder.y()).toDouble(), 2.0))
+                        
+                        val touchThreshold = 0.1f
+                        val isTouchingShoulder = distLHandLShoulder < touchThreshold || distLHandRShoulder < touchThreshold || 
+                                                 distRHandLShoulder < touchThreshold || distRHandRShoulder < touchThreshold
+
+                        val statusText = when (moveType) {
+                            "both_legs" -> {
+                                when {
+                                    isLeftLegLifted && isRightLegLifted -> "¡Ambas piernas levantadas!"
+                                    isLeftLegLifted -> "Pierna IZQUIERDA levantada"
+                                    isRightLegLifted -> "Pierna DERECHA levantada"
+                                    else -> ""
+                                }
+                            }
+                            "right_leg" -> if (isRightLegLifted) "Pierna DERECHA levantada" else ""
+                            "left_leg" -> if (isLeftLegLifted) "Pierna IZQUIERDA levantada" else ""
+                            "crossed_feet" -> if (areFeetCrossed) "Pies CRUZADOS" else ""
+                            "knees_flexed" -> if (areKneesFlexed) "Rodillas FLEXIONADAS" else ""
+                            "closed_fist" -> if (isAnyFistClosed) "Puño CERRADO" else ""
+                            "touch_shoulder" -> if (isTouchingShoulder) "Tocando HOMBRO" else ""
+                            else -> {
+                                // Default behavior if "all" or unknown
+                                when {
+                                    isLeftLegLifted && isRightLegLifted -> "¡Ambas piernas levantadas!"
+                                    isLeftLegLifted -> "Pierna IZQUIERDA levantada"
+                                    isRightLegLifted -> "Pierna DERECHA levantada"
+                                    else -> ""
+                                }
+                            }
                         }
 
                         if (statusText.isNotEmpty()) {

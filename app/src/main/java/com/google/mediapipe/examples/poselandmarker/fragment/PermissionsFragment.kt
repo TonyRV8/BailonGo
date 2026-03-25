@@ -70,11 +70,16 @@ class PermissionsFragment : Fragment() {
 
     private fun navigateToCamera() {
         lifecycleScope.launchWhenStarted {
+            val moveType = arguments?.getString("move_type") ?: "all"
+            val bundle = Bundle().apply {
+                putString("move_type", moveType)
+            }
             Navigation.findNavController(
                 requireActivity(),
                 R.id.fragment_container
             ).navigate(
-                R.id.action_permissions_to_camera
+                R.id.action_permissions_to_camera,
+                bundle
             )
         }
     }

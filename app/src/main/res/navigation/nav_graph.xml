@@ -34,12 +34,21 @@
     <fragment
         android:id="@+id/catalog_fragment"
         android:name="com.google.mediapipe.examples.poselandmarker.fragment.CatalogFragment"
-        android:label="CatalogFragment" />
+        android:label="CatalogFragment">
+        <action
+            android:id="@+id/action_catalog_to_permissions"
+            app:destination="@id/permissions_fragment" />
+    </fragment>
 
     <fragment
         android:id="@+id/permissions_fragment"
         android:name="com.google.mediapipe.examples.poselandmarker.fragment.PermissionsFragment"
         android:label="PermissionsFragment">
+
+        <argument
+            android:name="move_type"
+            app:argType="string"
+            android:defaultValue="all" />
 
         <action
             android:id="@+id/action_permissions_to_camera"
@@ -53,6 +62,11 @@
         android:id="@+id/camera_fragment"
         android:name="com.google.mediapipe.examples.poselandmarker.fragment.CameraFragment"
         android:label="CameraFragment">
+
+        <argument
+            android:name="move_type"
+            app:argType="string"
+            android:defaultValue="all" />
 
         <action
             android:id="@+id/action_camera_to_permissions"
