@@ -15,23 +15,44 @@
  */
 package com.google.mediapipe.examples.poselandmarker.fragment
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.mediapipe.examples.poselandmarker.R
 import com.google.mediapipe.examples.poselandmarker.databinding.FragmentCatalogBinding
+import java.io.File
+import java.io.FileOutputStream
 
 class CatalogFragment : Fragment() {
 
     private var _binding: FragmentCatalogBinding? = null
     private val binding get() = _binding!!
+
+    private var currentEditingType: String? = null
+
+    private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val imageUri: Uri? = result.data?.data
+            if (imageUri != null && currentEditingType != null) {
+                saveImageLocally(imageUri, currentEditingType!!)
+            }
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -55,15 +76,52 @@ class CatalogFragment : Fragment() {
             Move("Pie izquierdo levantado", "left_leg"),
             Move("Pies cruzados", "crossed_feet"),
             Move("Rodillas flexionadas", "knees_flexed"),
-            Move("Tocar hombro", "touch_shoulder")
+            Move("Tocar hombro", "touch_shoulder"),
+            Move("Prueba de Postura", "posture_test"),
+            Move("Prueba de Postura 2", "posture_test_2"),
+            Move("Prueba de Postura 3", "posture_test_3")
         )
 
         binding.rvCatalog.layoutManager = GridLayoutManager(requireContext(), 2)
-        binding.rvCatalog.adapter = CatalogAdapter(moves) { moveType ->
-            val bundle = Bundle().apply {
-                putString("move_type", moveType)
+        binding.rvCatalog.adapter = CatalogAdapter(moves, 
+            onTryClick = { moveType ->
+                val bundle = Bundle().apply {
+                    putString("move_type", moveType)
+                }
+                findNavController().navigate(R.id.action_catalog_to_permissions, bundle)
+            },
+            onEditClick = { moveType ->
+                currentEditingType = moveType
+                val intent = Intent(Intent.ACTION_PICK)
+                intent.type = "image/*"
+                pickImageLauncher.launch(intent)
             }
-            findNavController().navigate(R.id.action_catalog_to_permissions, bundle)
+        )
+    }
+
+    private fun saveImageLocally(uri: Uri, type: String) {
+        try {
+            val inputStream = requireContext().contentResolver.openInputStream(uri)
+            val bitmap = BitmapFactory.decodeStream(inputStream)
+            
+            val fileName = when(type) {
+                "posture_test_2" -> "pruebita2.jpg"
+                "posture_test_3" -> "pruebita3.jpg"
+                else -> "pruebita.jpg"
+            }
+
+            // No podemos escribir directamente en assets en tiempo de ejecución.
+            // Guardaremos la imagen en el almacenamiento interno de la app.
+            val file = File(requireContext().filesDir, fileName)
+            val out = FileOutputStream(file)
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)
+            out.flush()
+            out.close()
+            
+            Toast.makeText(requireContext(), "Referencia actualizada para $fileName", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(requireContext(), "Error al guardar la imagen", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -76,12 +134,14 @@ class CatalogFragment : Fragment() {
 
     class CatalogAdapter(
         private val moves: List<Move>,
-        private val onItemClick: (String) -> Unit
+        private val onTryClick: (String) -> Unit,
+        private val onEditClick: (String) -> Unit
     ) : RecyclerView.Adapter<CatalogAdapter.ViewHolder>() {
 
         class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val tvName: TextView = view.findViewById(R.id.tv_move_name)
             val btnTry: Button = view.findViewById(R.id.btn_try_move)
+            val btnEdit: Button = view.findViewById(R.id.btn_edit_reference)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -93,8 +153,16 @@ class CatalogFragment : Fragment() {
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val move = moves[position]
             holder.tvName.text = move.name
+            
+            val isPostureTest = move.type.startsWith("posture_test")
+            holder.btnEdit.visibility = if (isPostureTest) View.VISIBLE else View.GONE
+            
             holder.btnTry.setOnClickListener {
-                onItemClick(move.type)
+                onTryClick(move.type)
+            }
+            
+            holder.btnEdit.setOnClickListener {
+                onEditClick(move.type)
             }
         }
 

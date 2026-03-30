@@ -20,6 +20,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
             android:text="Nombre del Paso"
+            android:textAlignment="center"
             android:textColor="@android:color/black"
             android:textSize="18sp"
             android:textStyle="bold" />
@@ -39,6 +40,16 @@
             android:text="Probar"
             android:textAllCaps="false"
             android:textColor="@color/mp_color_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_edit_reference"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Editar Referencia"
+            android:textAllCaps="false"
+            android:textColor="@android:color/darker_gray"
+            android:visibility="gone" />
 
     </LinearLayout>
 

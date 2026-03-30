@@ -34,6 +34,7 @@ class OverlayView(context: Context?, attrs: AttributeSet?) :
     private var results: PoseLandmarkerResult? = null
     private var pointPaint = Paint()
     private var linePaint = Paint()
+    private var customColor: Int? = null
 
     private var scaleFactor: Float = 1f
     private var imageWidth: Int = 1
@@ -50,6 +51,11 @@ class OverlayView(context: Context?, attrs: AttributeSet?) :
         invalidate()
         initPaints()
     }
+    
+    fun setCustomColor(color: Int?) {
+        customColor = color
+        invalidate()
+    }
 
     private fun initPaints() {
         linePaint.color =
@@ -64,6 +70,10 @@ class OverlayView(context: Context?, attrs: AttributeSet?) :
 
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
+        
+        val currentLineColor = customColor ?: ContextCompat.getColor(context!!, R.color.mp_color_primary)
+        linePaint.color = currentLineColor
+        
         results?.let { poseLandmarkerResult ->
             for(landmark in poseLandmarkerResult.landmarks()) {
                 for(normalizedLandmark in landmark) {

@@ -17,6 +17,8 @@ package com.google.mediapipe.examples.poselandmarker.fragment
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -41,6 +43,9 @@ import com.google.mediapipe.examples.poselandmarker.MainViewModel
 import com.google.mediapipe.examples.poselandmarker.R
 import com.google.mediapipe.examples.poselandmarker.databinding.FragmentCameraBinding
 import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -68,6 +73,9 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
     private var cameraFacing = CameraSelector.LENS_FACING_FRONT
 
     private var moveType: String = "all"
+    
+    private var referenceLandmarks: List<NormalizedLandmark>? = null
+    private var referenceBitmap: Bitmap? = null
 
     /** Blocking ML operations are performed using this executor */
     private lateinit var backgroundExecutor: ExecutorService
@@ -154,14 +162,81 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
                 currentDelegate = viewModel.currentDelegate,
                 poseLandmarkerHelperListener = this
             )
+            
+            if (isPostureTestMode()) {
+                loadReferenceImage()
+            }
         }
 
         fragmentCameraBinding.btnBack.setOnClickListener {
             findNavController().navigateUp()
         }
+        
+        if (isPostureTestMode()) {
+            fragmentCameraBinding.btnShowReference.visibility = View.VISIBLE
+            fragmentCameraBinding.btnShowReference.setOnClickListener {
+                referenceBitmap?.let {
+                    fragmentCameraBinding.ivReference.setImageBitmap(it)
+                    fragmentCameraBinding.referenceOverlay.visibility = View.VISIBLE
+                }
+            }
+            
+            fragmentCameraBinding.btnHideReferenceCenter.setOnClickListener {
+                fragmentCameraBinding.referenceOverlay.visibility = View.GONE
+            }
+        }
 
         // Attach listeners to UI control widgets
         initBottomSheetControls()
+    }
+    
+    private fun isPostureTestMode(): Boolean {
+        return moveType == "posture_test" || moveType == "posture_test_2" || moveType == "posture_test_3"
+    }
+    
+    private fun loadReferenceImage() {
+        val fileName = when(moveType) {
+            "posture_test_2" -> "pruebita2.jpg"
+            "posture_test_3" -> "pruebita3.jpg"
+            else -> "pruebita.jpg"
+        }
+        
+        try {
+            // Primero intentamos cargar desde el almacenamiento interno (si fue editada)
+            val internalFile = File(requireContext().filesDir, fileName)
+            if (internalFile.exists()) {
+                referenceBitmap = BitmapFactory.decodeFile(internalFile.absolutePath)
+            } else {
+                // Si no existe, cargamos desde assets (original)
+                val inputStream = requireContext().assets.open(fileName)
+                referenceBitmap = BitmapFactory.decodeStream(inputStream)
+            }
+            
+            // Temporary helper for image mode
+            val imageHelper = PoseLandmarkerHelper(
+                context = requireContext(),
+                runningMode = RunningMode.IMAGE,
+                minPoseDetectionConfidence = 0.5f,
+                currentDelegate = PoseLandmarkerHelper.DELEGATE_CPU
+            )
+            
+            referenceBitmap?.let {
+                val result = imageHelper.detectImage(it)
+                if (result != null && result.results.isNotEmpty() && result.results[0].landmarks().isNotEmpty()) {
+                    referenceLandmarks = result.results[0].landmarks()[0]
+                    activity?.runOnUiThread {
+                        Toast.makeText(requireContext(), "Referencia cargada", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    activity?.runOnUiThread {
+                        Toast.makeText(requireContext(), "No se detectó pose en la referencia", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            imageHelper.clearPoseLandmarker()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error loading reference image $fileName: ${e.message}")
+        }
     }
 
     private fun initBottomSheetControls() {
@@ -453,29 +528,34 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
                         val isTouchingShoulder = distLHandLShoulder < touchThreshold || distLHandRShoulder < touchThreshold || 
                                                  distRHandLShoulder < touchThreshold || distRHandRShoulder < touchThreshold
 
-                        val statusText = when (moveType) {
-                            "both_legs" -> {
-                                when {
-                                    isLeftLegLifted && isRightLegLifted -> "¡Ambas piernas levantadas!"
-                                    isLeftLegLifted -> "Pierna IZQUIERDA levantada"
-                                    isRightLegLifted -> "Pierna DERECHA levantada"
-                                    else -> ""
-                                }
+                        var statusText = ""
+                        
+                        if (isPostureTestMode() && referenceLandmarks != null) {
+                            val similarity = calculateSimilarity(landmarks, referenceLandmarks!!)
+                            if (similarity > 0.95) { // Volviendo el sistema más estricto (95%)
+                                statusText = "¡POSTURA CORRECTA! (${(similarity * 100).toInt()}%)"
+                                fragmentCameraBinding.overlay.setCustomColor(android.graphics.Color.GREEN)
+                            } else {
+                                statusText = "Ajustando postura... (${(similarity * 100).toInt()}%)"
+                                fragmentCameraBinding.overlay.setCustomColor(android.graphics.Color.RED)
                             }
-                            "right_leg" -> if (isRightLegLifted) "Pierna DERECHA levantada" else ""
-                            "left_leg" -> if (isLeftLegLifted) "Pierna IZQUIERDA levantada" else ""
-                            "crossed_feet" -> if (areFeetCrossed) "Pies CRUZADOS" else ""
-                            "knees_flexed" -> if (areKneesFlexed) "Rodillas FLEXIONADAS" else ""
-                            "closed_fist" -> if (isAnyFistClosed) "Puño CERRADO" else ""
-                            "touch_shoulder" -> if (isTouchingShoulder) "Tocando HOMBRO" else ""
-                            else -> {
-                                // Default behavior if "all" or unknown
-                                when {
-                                    isLeftLegLifted && isRightLegLifted -> "¡Ambas piernas levantadas!"
-                                    isLeftLegLifted -> "Pierna IZQUIERDA levantada"
-                                    isRightLegLifted -> "Pierna DERECHA levantada"
-                                    else -> ""
+                        } else {
+                            fragmentCameraBinding.overlay.setCustomColor(null) // Reset to default
+                            statusText = when (moveType) {
+                                "both_legs" -> {
+                                    when {
+                                        isLeftLegLifted && isRightLegLifted -> "¡Ambas piernas levantadas!"
+                                        isLeftLegLifted -> "Pierna IZQUIERDA levantada"
+                                        isRightLegLifted -> "Pierna DERECHA levantada"
+                                        else -> ""
+                                    }
                                 }
+                                "right_leg" -> if (isRightLegLifted) "Pierna DERECHA levantada" else ""
+                                "left_leg" -> if (isLeftLegLifted) "Pierna IZQUIERDA levantada" else ""
+                                "crossed_feet" -> if (areFeetCrossed) "Pies CRUZADOS" else ""
+                                "knees_flexed" -> if (areKneesFlexed) "Rodillas FLEXIONADAS" else ""
+                                "touch_shoulder" -> if (isTouchingShoulder) "Tocando HOMBRO" else ""
+                                else -> ""
                             }
                         }
 
@@ -494,6 +574,45 @@ class CameraFragment : Fragment(), PoseLandmarkerHelper.LandmarkerListener {
                 fragmentCameraBinding.overlay.invalidate()
             }
         }
+    }
+    
+    private fun calculateSimilarity(
+        current: List<NormalizedLandmark>,
+        reference: List<NormalizedLandmark>
+    ): Double {
+        // Points: Hips (23, 24), Shoulders (11, 12), Elbows (13, 14), Wrists (15, 16)
+        
+        fun getVector(p1Idx: Int, p2Idx: Int, list: List<NormalizedLandmark>): Pair<Double, Double> {
+            return Pair(
+                (list[p2Idx].x() - list[p1Idx].x()).toDouble(),
+                (list[p2Idx].y() - list[p1Idx].y()).toDouble()
+            )
+        }
+        
+        fun cosineSimilarity(v1: Pair<Double, Double>, v2: Pair<Double, Double>): Double {
+            val dotProduct = v1.first * v2.first + v1.second * v2.second
+            val mag1 = sqrt(v1.first * v1.first + v1.second * v1.second)
+            val mag2 = sqrt(v2.first * v2.first + v2.second * v2.second)
+            if (mag1 == 0.0 || mag2 == 0.0) return 0.0
+            return dotProduct / (mag1 * mag2)
+        }
+
+        // Vectors for arms and legs to make it more strict
+        val vectors = listOf(
+            Pair(11, 13), Pair(13, 15), // Left arm
+            Pair(12, 14), Pair(14, 16), // Right arm
+            Pair(23, 25), Pair(25, 27), // Left leg
+            Pair(24, 26), Pair(26, 28)  // Right leg
+        )
+        
+        var totalSimilarity = 0.0
+        for (v in vectors) {
+            val vCurr = getVector(v.first, v.second, current)
+            val vRef = getVector(v.first, v.second, reference)
+            totalSimilarity += cosineSimilarity(vCurr, vRef).coerceIn(0.0, 1.0)
+        }
+        
+        return (totalSimilarity / vectors.size).coerceIn(0.0, 1.0)
     }
 
     override fun onError(error: String, errorCode: Int) {
