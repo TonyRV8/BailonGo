@@ -1,22 +1,6 @@
-/*
- * Copyright 2023 The TensorFlow Authors. All Rights Reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *       http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.google.mediapipe.examples.poselandmarker.fragment
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -25,14 +9,16 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import com.google.mediapipe.examples.poselandmarker.R
 import com.google.mediapipe.examples.poselandmarker.databinding.FragmentCatalogBinding
 import java.io.File
@@ -54,11 +40,7 @@ class CatalogFragment : Fragment() {
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentCatalogBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -66,34 +48,39 @@ class CatalogFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.btnBackHome.setOnClickListener {
-            findNavController().navigateUp()
-        }
+        binding.btnBackHome.setOnClickListener { findNavController().navigateUp() }
 
         val moves = listOf(
-            Move("Piernas levantadas", "both_legs"),
-            Move("Pie derecho levantado", "right_leg"),
-            Move("Pie izquierdo levantado", "left_leg"),
-            Move("Pies cruzados", "crossed_feet"),
-            Move("Rodillas flexionadas", "knees_flexed"),
-            Move("Tocar hombro", "touch_shoulder"),
-            Move("Prueba de Postura", "posture_test"),
-            Move("Prueba de Postura 2", "posture_test_2"),
-            Move("Prueba de Postura 3", "posture_test_3")
+            Move("Piernas Levantadas",   "both_legs",      Difficulty.BASIC,        "87%"),
+            Move("Pie Derecho Arriba",   "right_leg",      Difficulty.BASIC,        "91%"),
+            Move("Pie Izquierdo Arriba", "left_leg",       Difficulty.BASIC,        "89%"),
+            Move("Pies Cruzados",        "crossed_feet",   Difficulty.INTERMEDIATE, "76%"),
+            Move("Rodillas Flexionadas", "knees_flexed",   Difficulty.INTERMEDIATE, "82%"),
+            Move("Tocar Hombro",         "touch_shoulder", Difficulty.BASIC,        "94%"),
+            Move("Postura 1",            "posture_test",   Difficulty.ADVANCED,     "—"),
+            Move("Postura 2",            "posture_test_2", Difficulty.ADVANCED,     "—"),
+            Move("Postura 3",            "posture_test_3", Difficulty.ADVANCED,     "—")
         )
 
         binding.rvCatalog.layoutManager = GridLayoutManager(requireContext(), 2)
-        binding.rvCatalog.adapter = CatalogAdapter(moves, 
-            onTryClick = { moveType ->
+        binding.rvCatalog.adapter = CatalogAdapter(
+            moves = moves,
+            onCardClick = { move ->
                 val bundle = Bundle().apply {
-                    putString("move_type", moveType)
+                    putString("step_id", move.type)
+                    putString("step_name", move.name)
+                    putString("step_difficulty", move.difficulty.label)
+                    putString("move_type", move.type)
                 }
+                findNavController().navigate(R.id.action_catalog_to_step_detail, bundle)
+            },
+            onTryClick = { moveType ->
+                val bundle = Bundle().apply { putString("move_type", moveType) }
                 findNavController().navigate(R.id.action_catalog_to_permissions, bundle)
             },
             onEditClick = { moveType ->
                 currentEditingType = moveType
-                val intent = Intent(Intent.ACTION_PICK)
-                intent.type = "image/*"
+                val intent = Intent(Intent.ACTION_PICK).apply { type = "image/*" }
                 pickImageLauncher.launch(intent)
             }
         )
@@ -103,24 +90,17 @@ class CatalogFragment : Fragment() {
         try {
             val inputStream = requireContext().contentResolver.openInputStream(uri)
             val bitmap = BitmapFactory.decodeStream(inputStream)
-            
-            val fileName = when(type) {
+            val fileName = when (type) {
                 "posture_test_2" -> "pruebita2.jpg"
                 "posture_test_3" -> "pruebita3.jpg"
                 else -> "pruebita.jpg"
             }
-
-            // No podemos escribir directamente en assets en tiempo de ejecución.
-            // Guardaremos la imagen en el almacenamiento interno de la app.
             val file = File(requireContext().filesDir, fileName)
-            val out = FileOutputStream(file)
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)
-            out.flush()
-            out.close()
-            
-            Toast.makeText(requireContext(), "Referencia actualizada para $fileName", Toast.LENGTH_SHORT).show()
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)
+            }
+            Toast.makeText(requireContext(), "Referencia actualizada", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            e.printStackTrace()
             Toast.makeText(requireContext(), "Error al guardar la imagen", Toast.LENGTH_SHORT).show()
         }
     }
@@ -130,18 +110,34 @@ class CatalogFragment : Fragment() {
         _binding = null
     }
 
-    data class Move(val name: String, val type: String)
+    // -------------------------------------------------------------------------
+    enum class Difficulty(val label: String) {
+        BASIC("Básico"),
+        INTERMEDIATE("Intermedio"),
+        ADVANCED("Avanzado")
+    }
+
+    data class Move(
+        val name: String,
+        val type: String,
+        val difficulty: Difficulty,
+        val bestAccuracy: String
+    )
 
     class CatalogAdapter(
         private val moves: List<Move>,
+        private val onCardClick: (Move) -> Unit,
         private val onTryClick: (String) -> Unit,
         private val onEditClick: (String) -> Unit
     ) : RecyclerView.Adapter<CatalogAdapter.ViewHolder>() {
 
         class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val card: MaterialCardView = view as MaterialCardView
             val tvName: TextView = view.findViewById(R.id.tv_move_name)
-            val btnTry: Button = view.findViewById(R.id.btn_try_move)
-            val btnEdit: Button = view.findViewById(R.id.btn_edit_reference)
+            val tvDifficulty: TextView = view.findViewById(R.id.tv_difficulty)
+            val tvBestAccuracy: TextView = view.findViewById(R.id.tv_best_accuracy)
+            val btnTry: MaterialButton = view.findViewById(R.id.btn_try_move)
+            val btnEdit: MaterialButton = view.findViewById(R.id.btn_edit_reference)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -152,18 +148,29 @@ class CatalogFragment : Fragment() {
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val move = moves[position]
+            val ctx = holder.itemView.context
+
             holder.tvName.text = move.name
-            
+            holder.tvBestAccuracy.text = move.bestAccuracy
+
+            holder.tvDifficulty.text = move.difficulty.label
+            val (textColor, bgColor) = when (move.difficulty) {
+                Difficulty.BASIC -> Pair(R.color.difficulty_basic, R.color.difficulty_basic_bg)
+                Difficulty.INTERMEDIATE -> Pair(R.color.difficulty_intermediate, R.color.difficulty_intermediate_bg)
+                Difficulty.ADVANCED -> Pair(R.color.difficulty_advanced, R.color.difficulty_advanced_bg)
+            }
+            holder.tvDifficulty.setTextColor(ContextCompat.getColor(ctx, textColor))
+            holder.tvDifficulty.setBackgroundColor(ContextCompat.getColor(ctx, bgColor))
+
             val isPostureTest = move.type.startsWith("posture_test")
             holder.btnEdit.visibility = if (isPostureTest) View.VISIBLE else View.GONE
-            
-            holder.btnTry.setOnClickListener {
-                onTryClick(move.type)
-            }
-            
-            holder.btnEdit.setOnClickListener {
-                onEditClick(move.type)
-            }
+
+            // Tap card → step detail (video evaluation)
+            holder.card.setOnClickListener { onCardClick(move) }
+            // "Practicar" → live camera
+            holder.btnTry.setOnClickListener { onTryClick(move.type) }
+            // "Referencia" → pick image
+            holder.btnEdit.setOnClickListener { onEditClick(move.type) }
         }
 
         override fun getItemCount() = moves.size

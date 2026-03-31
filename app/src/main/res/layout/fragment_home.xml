@@ -6,6 +6,16 @@
     android:background="@color/white"
     android:padding="24dp">
 
+    <ImageButton
+        android:id="@+id/btn_menu"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_menu"
+        app:tint="@color/mp_color_primary"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <TextView
         android:id="@+id/tv_title"
         android:layout_width="wrap_content"
@@ -14,8 +24,9 @@
         android:text="BailonGO"
         android:textAlignment="center"
         android:textColor="@color/mp_color_primary"
-        android:textSize="40sp"
+        android:textSize="48sp"
         android:textStyle="bold"
+        android:letterSpacing="-0.02"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -24,12 +35,26 @@
         android:id="@+id/tv_subtitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Fase de prueba"
+        android:layout_marginTop="8dp"
+        android:text="Aprende salsa con inteligencia artificial"
         android:textColor="@android:color/darker_gray"
-        android:textSize="18sp"
+        android:textSize="16sp"
         app:layout_constraintEnd_toEndOf="@id/tv_title"
         app:layout_constraintStart_toStartOf="@id/tv_title"
         app:layout_constraintTop_toBottomOf="@id/tv_title" />
+
+    <TextView
+        android:id="@+id/tv_session_hint"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="32dp"
+        android:text="Sesiones de 3–5 min · Feedback personalizado · 100% sin conexión"
+        android:textAlignment="center"
+        android:textColor="@android:color/darker_gray"
+        android:textSize="13sp"
+        app:layout_constraintBottom_toTopOf="@+id/btn_start_camera"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_start_camera"
@@ -42,6 +67,8 @@
         android:textSize="18sp"
         app:backgroundTint="@color/mp_color_primary"
         app:cornerRadius="16dp"
+        app:icon="@drawable/ic_baseline_photo_camera_24"
+        app:iconGravity="textStart"
         app:layout_constraintBottom_toTopOf="@+id/btn_catalog"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
@@ -52,11 +79,14 @@
         android:layout_width="0dp"
         android:layout_height="64dp"
         android:layout_marginBottom="64dp"
-        android:text="Catálogo de pasos"
+        android:text="Catálogo de Pasos"
         android:textAllCaps="false"
         android:textColor="@color/mp_color_primary"
         android:textSize="18sp"
         app:cornerRadius="16dp"
+        app:icon="@drawable/ic_dance"
+        app:iconGravity="textStart"
+        app:iconTint="@color/mp_color_primary"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
