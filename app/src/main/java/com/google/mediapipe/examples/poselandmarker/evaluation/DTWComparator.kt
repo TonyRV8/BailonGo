@@ -39,7 +39,7 @@ object DTWComparator {
      * Con rangos normalizados, ~0.30 = poses completamente distintas.
      */
     private const val MAX_THRESHOLD = 0.30f
-    private const val BAND_RATIO = 0.15f
+    private const val BAND_RATIO = 0.25f
 
     /**
      * Rangos de cada componente del feature vector, usados para normalizar
@@ -64,7 +64,7 @@ object DTWComparator {
     fun compare(userFrames: List<FloatArray>, refFrames: List<FloatArray>): DTWResult {
         val n = userFrames.size
         val m = refFrames.size
-        val w = (max(n, m) * BAND_RATIO).roundToInt().coerceAtLeast(1)
+        val w = max((max(n, m) * BAND_RATIO).roundToInt().coerceAtLeast(1), abs(n - m))
         val INF = Float.MAX_VALUE / 2f
         val featureSize = userFrames.firstOrNull()?.size ?: 11
 

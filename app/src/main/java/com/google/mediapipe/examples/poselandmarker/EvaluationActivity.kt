@@ -1,7 +1,6 @@
 package com.google.mediapipe.examples.poselandmarker
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -19,20 +18,12 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.FileOutputOptions
-import androidx.camera.video.Quality
-import androidx.camera.video.QualitySelector
-import androidx.camera.video.Recorder
-import androidx.camera.video.Recording
-import androidx.camera.video.VideoCapture
-import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import com.google.mediapipe.examples.poselandmarker.databinding.ActivityEvaluationBinding
 import com.google.mediapipe.examples.poselandmarker.evaluation.DTWComparator
+import com.google.mediapipe.examples.poselandmarker.evaluation.FeatureExtractor
 import com.google.mediapipe.examples.poselandmarker.evaluation.ReferenceManager
-import com.google.mediapipe.examples.poselandmarker.evaluation.VideoProcessor
 import com.google.mediapipe.tasks.vision.core.RunningMode
-import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -53,11 +44,14 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
 
     private lateinit var poseLandmarkerHelper: PoseLandmarkerHelper
     private var cameraProvider: ProcessCameraProvider? = null
-    private var videoCapture: VideoCapture<Recorder>? = null
-    private var activeRecording: Recording? = null
-    private var recordingFile: File? = null
 
     private val handler = Handler(Looper.getMainLooper())
+
+    // Real-time feature capture
+    @Volatile private var isCapturing = false
+    private val capturedFrames = mutableListOf<FloatArray>()
+    private var totalLiveFrames = 0
+    private var captureStartTime = 0L
 
     private val requestPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -116,7 +110,6 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
         }, ContextCompat.getMainExecutor(this))
     }
 
-    @SuppressLint("UnsafeOptInUsageError")
     private fun bindCameraUseCases() {
         val cp = cameraProvider ?: return
         cp.unbindAll()
@@ -134,28 +127,14 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
             .build()
             .also { it.setAnalyzer(backgroundExecutor) { image -> detectPose(image) } }
 
-        val recorder = Recorder.Builder()
-            .setQualitySelector(QualitySelector.from(Quality.HD))
-            .build()
-        videoCapture = VideoCapture.withOutput(recorder)
-
         try {
-            cp.bindToLifecycle(this, selector, preview, imageAnalysis, videoCapture)
+            cp.bindToLifecycle(this, selector, preview, imageAnalysis)
             preview.setSurfaceProvider(binding.viewFinder.surfaceProvider)
             startCountdown()
         } catch (e: Exception) {
-            // Fallback: sin ImageAnalysis si el dispositivo no soporta 3 use cases
-            Log.w(TAG, "3 use cases not supported, falling back to 2", e)
-            cp.unbindAll()
-            try {
-                cp.bindToLifecycle(this, selector, preview, videoCapture)
-                preview.setSurfaceProvider(binding.viewFinder.surfaceProvider)
-                startCountdown()
-            } catch (e2: Exception) {
-                Log.e(TAG, "Camera bind failed", e2)
-                Toast.makeText(this, "Error al iniciar la cámara", Toast.LENGTH_LONG).show()
-                finish()
-            }
+            Log.e(TAG, "Camera bind failed", e)
+            Toast.makeText(this, "Error al iniciar la cámara", Toast.LENGTH_LONG).show()
+            finish()
         }
     }
 
@@ -184,42 +163,30 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
             override fun onFinish() {
                 binding.tvCountdown.visibility = View.GONE
                 binding.tvStatus.visibility = View.GONE
-                startRecording()
+                startCapture()
             }
         }.start()
     }
 
-    // ── Recording ────────────────────────────────────────────────────────
+    // ── Capture ─────────────────────────────────────────────────────────
 
-    @SuppressLint("MissingPermission")
-    private fun startRecording() {
-        val vc = videoCapture ?: return
-
-        recordingFile = File(cacheDir, "user_recording_${System.currentTimeMillis()}.mp4")
-        val outputOptions = FileOutputOptions.Builder(recordingFile!!).build()
-
-        activeRecording = vc.output
-            .prepareRecording(this, outputOptions)
-            .start(ContextCompat.getMainExecutor(this)) { event ->
-                if (event is VideoRecordEvent.Finalize) {
-                    if (event.hasError()) {
-                        Log.e(TAG, "Recording error: ${event.error}")
-                        Toast.makeText(this, "Error al grabar", Toast.LENGTH_SHORT).show()
-                    } else {
-                        onRecordingFinished()
-                    }
-                }
-            }
+    private fun startCapture() {
+        synchronized(capturedFrames) {
+            capturedFrames.clear()
+            totalLiveFrames = 0
+        }
+        captureStartTime = System.currentTimeMillis()
+        isCapturing = true
 
         binding.recordingBar.visibility = View.VISIBLE
         startProgressTimer()
 
-        handler.postDelayed({ stopRecording() }, RECORDING_DURATION_MS)
+        handler.postDelayed({ stopCapture() }, RECORDING_DURATION_MS)
     }
 
-    private fun stopRecording() {
-        activeRecording?.stop()
-        activeRecording = null
+    private fun stopCapture() {
+        isCapturing = false
+        onCaptureFinished()
     }
 
     private fun startProgressTimer() {
@@ -238,33 +205,34 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
         handler.post(updater)
     }
 
-    // ── Post-recording processing ────────────────────────────────────────
+    // ── Post-capture processing ─────────────────────────────────────────
 
-    private fun onRecordingFinished() {
+    private fun onCaptureFinished() {
         binding.recordingBar.visibility = View.GONE
         binding.analyzingOverlay.visibility = View.VISIBLE
 
-        // Unbind camera to free resources for video processing
         cameraProvider?.unbindAll()
 
         backgroundExecutor.execute {
             try {
                 val processingStart = System.currentTimeMillis()
 
-                val file = recordingFile ?: return@execute
-                val videoUri = android.net.Uri.fromFile(file)
+                val userFrames: List<FloatArray>
+                val total: Int
+                synchronized(capturedFrames) {
+                    userFrames = capturedFrames.toList()
+                    total = totalLiveFrames
+                }
 
-                val userResult = VideoProcessor.processVideo(this, videoUri)
+                val validCount = userFrames.size
+                val invalidRatio = if (total > 0) 1f - (validCount.toFloat() / total) else 1f
 
-                // Clean up temp file
-                file.delete()
-
-                if (userResult.invalidRatio > 0.3f) {
+                if (invalidRatio > 0.3f) {
                     runOnUiThread {
                         binding.analyzingOverlay.visibility = View.GONE
                         Toast.makeText(
                             this,
-                            "No se pudo analizar el video. Asegúrate de que tus piernas sean visibles.",
+                            "No se pudo analizar. Asegúrate de que tus piernas sean visibles.",
                             Toast.LENGTH_LONG
                         ).show()
                         finish()
@@ -281,7 +249,7 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
                     return@execute
                 }
 
-                val dtwResult = DTWComparator.compare(userResult.frames, refFrames)
+                val dtwResult = DTWComparator.compare(userFrames, refFrames)
                 val processingTimeMs = System.currentTimeMillis() - processingStart
                 val resultWithTime = dtwResult.copy(processingTimeMs = processingTimeMs)
 
@@ -316,8 +284,20 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
     // ── PoseLandmarkerHelper callbacks ───────────────────────────────────
 
     override fun onResults(resultBundle: PoseLandmarkerHelper.ResultBundle) {
+        val poseLandmarkerResult = resultBundle.results.first()
+
+        // Capture features in real-time during recording
+        if (isCapturing && poseLandmarkerResult.landmarks().isNotEmpty()) {
+            synchronized(capturedFrames) {
+                totalLiveFrames++
+                val features = FeatureExtractor.extractFeatures(poseLandmarkerResult.landmarks()[0])
+                if (features != null) {
+                    capturedFrames.add(features)
+                }
+            }
+        }
+
         runOnUiThread {
-            val poseLandmarkerResult = resultBundle.results.first()
             binding.overlay.setResults(
                 poseLandmarkerResult,
                 resultBundle.inputImageHeight,
