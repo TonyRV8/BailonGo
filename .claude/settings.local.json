@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git -C /d/AndroidStudioProjects/BailonGo log --oneline)"
+    ]
+  }
+}

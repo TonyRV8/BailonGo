@@ -130,6 +130,7 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
         try {
             cp.bindToLifecycle(this, selector, preview, imageAnalysis)
             preview.setSurfaceProvider(binding.viewFinder.surfaceProvider)
+            binding.overlay.scaleX = 1f
             startCountdown()
         } catch (e: Exception) {
             Log.e(TAG, "Camera bind failed", e)
@@ -140,6 +141,8 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
 
     private fun detectPose(imageProxy: ImageProxy) {
         if (this::poseLandmarkerHelper.isInitialized) {
+            // Se mantiene el flip para que overlay quede alineado con preview.
+            // El desfase L/R vs referencia se corrige en FeatureExtractor con isMirrored=true.
             poseLandmarkerHelper.detectLiveStream(
                 imageProxy = imageProxy,
                 isFrontCamera = cameraFacing == CameraSelector.LENS_FACING_FRONT
@@ -271,8 +274,11 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
             putExtra("step_id", stepId)
             putExtra("step_name", stepName)
             putExtra("score", result.score)
+            putExtra("rhythm_score", result.rhythmScore)
+            putExtra("alignment_score", result.alignmentScore)
             putExtra("normalized_cost", result.normalizedCost)
-            putExtra("segment_costs", result.segmentCosts.toFloatArray())
+            putExtra("segment_rhythm", result.segmentRhythm.toIntArray())
+            putExtra("segment_alignment", result.segmentAlignment.toIntArray())
             putExtra("component_errors", result.componentErrors)
             putExtra("worst_component", result.worstComponentIndex)
             putExtra("processing_time_ms", result.processingTimeMs)
@@ -290,7 +296,11 @@ class EvaluationActivity : AppCompatActivity(), PoseLandmarkerHelper.LandmarkerL
         if (isCapturing && poseLandmarkerResult.landmarks().isNotEmpty()) {
             synchronized(capturedFrames) {
                 totalLiveFrames++
-                val features = FeatureExtractor.extractFeatures(poseLandmarkerResult.landmarks()[0])
+                val isMirrored = cameraFacing == CameraSelector.LENS_FACING_FRONT
+                val features = FeatureExtractor.extractFeatures(
+                    poseLandmarkerResult.landmarks()[0],
+                    isMirrored = isMirrored
+                )
                 if (features != null) {
                     capturedFrames.add(features)
                 }

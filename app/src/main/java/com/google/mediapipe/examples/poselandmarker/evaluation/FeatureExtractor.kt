@@ -12,12 +12,17 @@ object FeatureExtractor {
     private const val RIGHT_KNEE = 26
     private const val LEFT_ANKLE = 27
     private const val RIGHT_ANKLE = 28
+    private const val LEFT_HEEL = 29
+    private const val RIGHT_HEEL = 30
+    private const val LEFT_FOOT_INDEX = 31
+    private const val RIGHT_FOOT_INDEX = 32
 
     private const val MIN_VISIBILITY = 0.5f
+    private const val MIN_VISIBILITY_FEET = 0.3f
     private val CRITICAL_INDICES = listOf(LEFT_HIP, RIGHT_HIP, LEFT_KNEE, RIGHT_KNEE, LEFT_ANKLE, RIGHT_ANKLE)
 
     /**
-     * Extrae un vector de 11 características del frame actual:
+     * Extrae un vector de 15 características del frame actual:
      *  0: ángulo rodilla izq (grados)
      *  1: ángulo rodilla der (grados)
      *  2: inclinación pierna izq (cos vs vertical)
@@ -29,8 +34,15 @@ object FeatureExtractor {
      *  8: posición X tobillo der relativa al centro de caderas
      *  9: posición X rodilla izq relativa al centro de caderas
      * 10: posición X rodilla der relativa al centro de caderas
+     * 11: orientación pie izq (dir X heel→toe, norm por hipDist)
+     * 12: orientación pie der
+     * 13: elevación pie izq (heel.y - toe.y, norm por hipDist; + = punta arriba)
+     * 14: elevación pie der
      */
-    fun extractFeatures(landmarks: List<NormalizedLandmark>): FloatArray? {
+    fun extractFeatures(
+        landmarks: List<NormalizedLandmark>,
+        isMirrored: Boolean = false
+    ): FloatArray? {
         if (landmarks.size < 33) return null
 
         for (idx in CRITICAL_INDICES) {
@@ -49,7 +61,10 @@ object FeatureExtractor {
 
         val hipCenterX = (lHip.x() + rHip.x()) / 2f
 
-        return floatArrayOf(
+        val (lFootDir, lFootPitch) = footFeatures(landmarks[LEFT_HEEL], landmarks[LEFT_FOOT_INDEX], hipDist)
+        val (rFootDir, rFootPitch) = footFeatures(landmarks[RIGHT_HEEL], landmarks[RIGHT_FOOT_INDEX], hipDist)
+
+        val raw = floatArrayOf(
             angleDeg(lHip, lKnee, lAnkle),                                         // 0
             angleDeg(rHip, rKnee, rAnkle),                                          // 1
             cosineWithVertical(lAnkle.x(), lAnkle.y(), lKnee.x(), lKnee.y()),       // 2
@@ -60,8 +75,61 @@ object FeatureExtractor {
             (lAnkle.x() - hipCenterX) / hipDist,                                    // 7
             (rAnkle.x() - hipCenterX) / hipDist,                                    // 8
             (lKnee.x() - hipCenterX) / hipDist,                                     // 9
-            (rKnee.x() - hipCenterX) / hipDist                                      // 10
+            (rKnee.x() - hipCenterX) / hipDist,                                     // 10
+            lFootDir,                                                                // 11
+            rFootDir,                                                                // 12
+            lFootPitch,                                                              // 13
+            rFootPitch                                                               // 14
         )
+
+        return if (isMirrored) mirrorFeatures(raw) else raw
+    }
+
+    /**
+     * Si la fuente fue una imagen espejada (cámara frontal con flip), MediaPipe
+     * etiqueta L/R invertido respecto a la anatomía del usuario. Aquí invertimos
+     * el vector para dejar los valores como si provinieran de una imagen sin espejar:
+     *   - Pares L/R se intercambian (heights, angles, etc.).
+     *   - Features de posición X relativa se intercambian Y se niegan (lateralidad).
+     */
+    private fun mirrorFeatures(f: FloatArray): FloatArray {
+        val m = FloatArray(f.size)
+        m[0] = f[1]         // knee angle L↔R
+        m[1] = f[0]
+        m[2] = f[3]         // leg inclination cos-vertical L↔R (Y-only, solo swap)
+        m[3] = f[2]
+        m[4] = f[4]         // feet distance (simétrico)
+        m[5] = f[6]         // ankle Y height L↔R
+        m[6] = f[5]
+        m[7] = -f[8]        // ankle X rel hipCenter: swap + negar (invierte lateralidad)
+        m[8] = -f[7]
+        m[9] = -f[10]       // knee X rel hipCenter
+        m[10] = -f[9]
+        if (f.size >= 15) {
+            m[11] = -f[12]  // foot dir X
+            m[12] = -f[11]
+            m[13] = f[14]   // foot pitch Y (solo swap)
+            m[14] = f[13]
+        }
+        return m
+    }
+
+    /**
+     * Si talón o punta no visible, devuelve (0, 0) — pie "neutro".
+     * Ambos frames (user y ref) aplican la misma regla, así que tienden a coincidir.
+     */
+    private fun footFeatures(
+        heel: NormalizedLandmark,
+        toe: NormalizedLandmark,
+        hipDist: Float
+    ): Pair<Float, Float> {
+        val heelVis = heel.visibility().orElse(0f)
+        val toeVis = toe.visibility().orElse(0f)
+        if (heelVis < MIN_VISIBILITY_FEET || toeVis < MIN_VISIBILITY_FEET) return 0f to 0f
+
+        val dirX = (toe.x() - heel.x()) / hipDist
+        val pitch = (heel.y() - toe.y()) / hipDist
+        return dirX to pitch
     }
 
     private fun angleDeg(a: NormalizedLandmark, b: NormalizedLandmark, c: NormalizedLandmark): Float {

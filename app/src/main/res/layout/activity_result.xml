@@ -65,7 +65,7 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
-        <!-- Segment breakdown card -->
+        <!-- Rhythm + Alignment card -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -83,12 +83,97 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    android:text="Desglose por segmento"
+                    android:text="Ritmo y alineación"
                     android:textColor="@android:color/black"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
-                <!-- Segment 1 -->
+                <!-- Rhythm -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Ritmo"
+                        android:textSize="14sp" />
+
+                    <ProgressBar
+                        android:id="@+id/progress_rhythm"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="100dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:max="100" />
+
+                    <TextView
+                        android:id="@+id/tv_rhythm"
+                        android:layout_width="40dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Alignment -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Alineación corporal"
+                        android:textSize="14sp" />
+
+                    <ProgressBar
+                        android:id="@+id/progress_alignment"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="100dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:max="100" />
+
+                    <TextView
+                        android:id="@+id/tv_alignment"
+                        android:layout_width="40dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Rhythm segments card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="2dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:text="Desglose de ritmo por segmento"
+                    android:textColor="@android:color/black"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -104,7 +189,7 @@
                         android:textSize="14sp" />
 
                     <ProgressBar
-                        android:id="@+id/progress_seg1"
+                        android:id="@+id/progress_rhythm_seg1"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="100dp"
                         android:layout_height="10dp"
@@ -112,14 +197,13 @@
                         android:max="100" />
 
                     <TextView
-                        android:id="@+id/tv_seg1"
+                        android:id="@+id/tv_rhythm_seg1"
                         android:layout_width="40dp"
                         android:layout_height="wrap_content"
                         android:gravity="end"
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Segment 2 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -135,7 +219,7 @@
                         android:textSize="14sp" />
 
                     <ProgressBar
-                        android:id="@+id/progress_seg2"
+                        android:id="@+id/progress_rhythm_seg2"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="100dp"
                         android:layout_height="10dp"
@@ -143,14 +227,13 @@
                         android:max="100" />
 
                     <TextView
-                        android:id="@+id/tv_seg2"
+                        android:id="@+id/tv_rhythm_seg2"
                         android:layout_width="40dp"
                         android:layout_height="wrap_content"
                         android:gravity="end"
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Segment 3 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -165,7 +248,7 @@
                         android:textSize="14sp" />
 
                     <ProgressBar
-                        android:id="@+id/progress_seg3"
+                        android:id="@+id/progress_rhythm_seg3"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="100dp"
                         android:layout_height="10dp"
@@ -173,7 +256,121 @@
                         android:max="100" />
 
                     <TextView
-                        android:id="@+id/tv_seg3"
+                        android:id="@+id/tv_rhythm_seg3"
+                        android:layout_width="40dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Alignment segments card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="2dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:text="Desglose de alineación por segmento"
+                    android:textColor="@android:color/black"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Inicio (0–1.6s)"
+                        android:textSize="14sp" />
+
+                    <ProgressBar
+                        android:id="@+id/progress_align_seg1"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="100dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:max="100" />
+
+                    <TextView
+                        android:id="@+id/tv_align_seg1"
+                        android:layout_width="40dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Medio (1.6–3.3s)"
+                        android:textSize="14sp" />
+
+                    <ProgressBar
+                        android:id="@+id/progress_align_seg2"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="100dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:max="100" />
+
+                    <TextView
+                        android:id="@+id/tv_align_seg2"
+                        android:layout_width="40dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Final (3.3–5.0s)"
+                        android:textSize="14sp" />
+
+                    <ProgressBar
+                        android:id="@+id/progress_align_seg3"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="100dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:max="100" />
+
+                    <TextView
+                        android:id="@+id/tv_align_seg3"
                         android:layout_width="40dp"
                         android:layout_height="wrap_content"
                         android:gravity="end"

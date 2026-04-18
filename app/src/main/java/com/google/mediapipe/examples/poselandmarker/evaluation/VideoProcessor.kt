@@ -19,7 +19,7 @@ object VideoProcessor {
 
     /**
      * Procesa un video con MediaPipe en modo VIDEO, extrayendo un vector
-     * de 7 características por frame usando FeatureExtractor.
+     * de 15 características por frame usando FeatureExtractor.
      */
     fun processVideo(context: Context, videoUri: Uri): VideoProcessingResult {
         val helper = PoseLandmarkerHelper(

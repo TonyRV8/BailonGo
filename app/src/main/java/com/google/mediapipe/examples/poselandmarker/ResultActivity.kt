@@ -2,12 +2,11 @@ package com.google.mediapipe.examples.poselandmarker
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.ProgressBar
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.mediapipe.examples.poselandmarker.databinding.ActivityResultBinding
 import com.google.mediapipe.examples.poselandmarker.evaluation.DTWResult
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 class ResultActivity : AppCompatActivity() {
 
@@ -24,8 +23,10 @@ class ResultActivity : AppCompatActivity() {
         stepId = intent.getStringExtra("step_id") ?: ""
         stepName = intent.getStringExtra("step_name") ?: ""
         val score = intent.getIntExtra("score", 0)
-        val segmentCosts = intent.getFloatArrayExtra("segment_costs") ?: floatArrayOf(0f, 0f, 0f)
-        val componentErrors = intent.getFloatArrayExtra("component_errors") ?: FloatArray(7)
+        val rhythmScore = intent.getIntExtra("rhythm_score", 0)
+        val alignmentScore = intent.getIntExtra("alignment_score", 0)
+        val segRhythm = intent.getIntArrayExtra("segment_rhythm") ?: intArrayOf(0, 0, 0)
+        val segAlignment = intent.getIntArrayExtra("segment_alignment") ?: intArrayOf(0, 0, 0)
         val worstComponent = intent.getIntExtra("worst_component", 0)
         val processingTimeMs = intent.getLongExtra("processing_time_ms", 0)
 
@@ -41,54 +42,53 @@ class ResultActivity : AppCompatActivity() {
         binding.tvScore.setTextColor(ContextCompat.getColor(this, scoreColor))
         binding.tvVerdict.setTextColor(ContextCompat.getColor(this, scoreColor))
 
-        // ── Tiempo de procesamiento ──────────────────────────────────────
         if (processingTimeMs > 0) {
             val secs = processingTimeMs / 1000f
             binding.tvProcessingTime.text = String.format("Análisis completado en %.1f s", secs)
             binding.tvProcessingTime.visibility = android.view.View.VISIBLE
         }
 
-        // ── Segments ─────────────────────────────────────────────────────
-        val maxCost = 0.30f
-        fun segPercent(cost: Float): Int = max(0f, (1f - cost / maxCost) * 100f).roundToInt().coerceIn(0, 100)
+        // ── Rhythm + Alignment globales ──────────────────────────────────
+        binding.progressRhythm.progress = rhythmScore
+        binding.tvRhythm.text = "${rhythmScore}%"
+        tintProgress(binding.progressRhythm, rhythmScore)
 
-        val seg1 = segPercent(segmentCosts.getOrElse(0) { 0f })
-        val seg2 = segPercent(segmentCosts.getOrElse(1) { 0f })
-        val seg3 = segPercent(segmentCosts.getOrElse(2) { 0f })
+        binding.progressAlignment.progress = alignmentScore
+        binding.tvAlignment.text = "${alignmentScore}%"
+        tintProgress(binding.progressAlignment, alignmentScore)
 
-        binding.progressSeg1.progress = seg1
-        binding.tvSeg1.text = "${seg1}%"
-        binding.progressSeg2.progress = seg2
-        binding.tvSeg2.text = "${seg2}%"
-        binding.progressSeg3.progress = seg3
-        binding.tvSeg3.text = "${seg3}%"
+        // ── Segmentos de ritmo ───────────────────────────────────────────
+        setSegment(binding.progressRhythmSeg1, binding.tvRhythmSeg1, segRhythm.getOrElse(0) { 0 })
+        setSegment(binding.progressRhythmSeg2, binding.tvRhythmSeg2, segRhythm.getOrElse(1) { 0 })
+        setSegment(binding.progressRhythmSeg3, binding.tvRhythmSeg3, segRhythm.getOrElse(2) { 0 })
 
-        // Color progress bars
-        val segColors = listOf(seg1 to binding.progressSeg1, seg2 to binding.progressSeg2, seg3 to binding.progressSeg3)
-        for ((pct, bar) in segColors) {
-            val tint = when {
-                pct >= 80 -> R.color.difficulty_basic
-                pct >= 60 -> R.color.difficulty_intermediate
-                else -> R.color.difficulty_advanced
-            }
-            bar.progressTintList = ContextCompat.getColorStateList(this, tint)
-        }
+        // ── Segmentos de alineación ──────────────────────────────────────
+        setSegment(binding.progressAlignSeg1, binding.tvAlignSeg1, segAlignment.getOrElse(0) { 0 })
+        setSegment(binding.progressAlignSeg2, binding.tvAlignSeg2, segAlignment.getOrElse(1) { 0 })
+        setSegment(binding.progressAlignSeg3, binding.tvAlignSeg3, segAlignment.getOrElse(2) { 0 })
 
         // ── Feedback ─────────────────────────────────────────────────────
         val worstName = DTWResult.COMPONENT_NAMES.getOrElse(worstComponent) { "tu técnica" }
 
-        // Find worst segment
-        val segArr = listOf(seg1, seg2, seg3)
-        val worstSegIdx = segArr.indexOf(segArr.min())
-        val segLabel = when (worstSegIdx) {
+        val worstAlignIdx = segAlignment.indices.minByOrNull { segAlignment[it] } ?: 0
+        val segLabel = when (worstAlignIdx) {
             0 -> "el inicio"
             1 -> "la parte media"
             else -> "el final"
         }
 
+        val weakestAspect = when {
+            rhythmScore < alignmentScore - 10 -> "tu ritmo"
+            alignmentScore < rhythmScore - 10 -> "tu alineación corporal"
+            else -> null
+        }
+
         binding.tvFeedback.text = buildString {
+            if (weakestAspect != null) {
+                append("Enfócate en $weakestAspect. ")
+            }
             append("Presta atención a $worstName.")
-            append(" Tu punto más débil fue en $segLabel del video.")
+            append(" Tu alineación más débil fue en $segLabel del video.")
             if (score >= 80) {
                 append("\n\n¡Gran trabajo! Intenta mantener esta consistencia.")
             } else if (score >= 60) {
@@ -111,5 +111,20 @@ class ResultActivity : AppCompatActivity() {
         binding.btnBackCatalog.setOnClickListener {
             finish()
         }
+    }
+
+    private fun setSegment(bar: ProgressBar, tv: android.widget.TextView, pct: Int) {
+        bar.progress = pct
+        tv.text = "${pct}%"
+        tintProgress(bar, pct)
+    }
+
+    private fun tintProgress(bar: ProgressBar, pct: Int) {
+        val tint = when {
+            pct >= 80 -> R.color.difficulty_basic
+            pct >= 60 -> R.color.difficulty_intermediate
+            else -> R.color.difficulty_advanced
+        }
+        bar.progressTintList = ContextCompat.getColorStateList(this, tint)
     }
 }
