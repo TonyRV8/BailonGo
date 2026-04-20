@@ -91,8 +91,12 @@ object FeatureExtractor {
      * el vector para dejar los valores como si provinieran de una imagen sin espejar:
      *   - Pares L/R se intercambian (heights, angles, etc.).
      *   - Features de posición X relativa se intercambian Y se niegan (lateralidad).
+     *
+     * Público para que DTWComparator pueda generar una variante espejada de la
+     * referencia y detectar ejecuciones con lateralidad incorrecta (lift de rodilla
+     * contraria, apertura de pie contrario, etc).
      */
-    private fun mirrorFeatures(f: FloatArray): FloatArray {
+    fun mirrorFeatures(f: FloatArray): FloatArray {
         val m = FloatArray(f.size)
         m[0] = f[1]         // knee angle L↔R
         m[1] = f[0]

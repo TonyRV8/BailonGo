@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git -C /d/AndroidStudioProjects/BailonGo log --oneline)"
+      "Bash(git -C /d/AndroidStudioProjects/BailonGo log --oneline)",
+      "Bash(./gradlew compileDebugKotlin)"
     ]
   }
 }
